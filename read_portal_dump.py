@@ -48,6 +48,8 @@ import subprocess
 import datetime
 import pandas as pd
 
+import portal_fields  # new portal field names (Dec 2026)
+
 import config
 from utils import extract_plate_from_pid
 
@@ -91,8 +93,8 @@ def fetch_portal_dump(output_path=None, verbose=True):
         '--source=portal',
         '--operation=list',
         '--type=sample',
-        f'--filter={_PORTAL_FILTER}',
-        f'--fields={_PORTAL_FIELDS}',
+        f'--filter={portal_fields.portal_filter()}',
+        f'--fields={portal_fields.new_fields(_PORTAL_FIELDS)}',
         '--output=tsv',
     ]
 
@@ -102,8 +104,19 @@ def fetch_portal_dump(output_path=None, verbose=True):
         print(f"  Command: {' '.join(cmd)}")
         print()
 
-    with open(output_path, 'w') as fout:
+    # The portal returns the new field names; the dump is then written with the earlier names and order
+    raw_path = output_path + '.portal_names.tsv'
+    with open(raw_path, 'w') as fout:
         result = subprocess.run(cmd, stdout=fout, stderr=subprocess.PIPE, text=True)
+    if result.returncode == 0 and os.path.getsize(raw_path) > 0:
+        n_rows = portal_fields.to_old_layout(raw_path, output_path, _PORTAL_FIELDS)
+        os.remove(raw_path)
+        if verbose:
+            print(f"  {n_rows} rows, written with the earlier column names")
+    else:
+        open(output_path, 'w').close()
+        if result.stderr:
+            print(f"  tol said: {result.stderr[:1000]}")
 
     if result.returncode != 0:
         raise RuntimeError(

@@ -3,7 +3,6 @@
 #BSUB -n 1
 #BSUB -M 16000
 #BSUB -R "select[mem>16000] rusage[mem=16000] span[hosts=1]"
-#BSUB -G team222
 #BSUB -W 360
 #BSUB -o /lustre/scratch126/tol/teams/lawniczak/users/lp20/bioscan_plate_checker_results/portal_fetch_%J.out
 #BSUB -e /lustre/scratch126/tol/teams/lawniczak/users/lp20/bioscan_plate_checker_results/portal_fetch_%J.err
