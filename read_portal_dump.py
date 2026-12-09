@@ -42,6 +42,7 @@ Usage:
 """
 
 import argparse
+import glob
 import os
 import re
 import subprocess
@@ -106,11 +107,24 @@ def fetch_portal_dump(output_path=None, verbose=True):
 
     # The portal returns the new field names; the dump is then written with the earlier names and order
     raw_path = output_path + '.portal_names.tsv'
-    with open(raw_path, 'w') as fout:
-        result = subprocess.run(cmd, stdout=fout, stderr=subprocess.PIPE, text=True)
+    if os.environ.get('PORTAL_TEST_PLATE') or os.environ.get('PORTAL_SINGLE_FETCH'):
+        with open(raw_path, 'w') as fout:
+            result = subprocess.run(cmd, stdout=fout, stderr=subprocess.PIPE, text=True)
+    else:
+        # one partner at a time, with retries; rerunning resumes from the chunks already saved (Dec 2026)
+        earlier = glob.glob(os.path.join(config.RESULTS_DIR, 'sts_manifests_*.tsv')) + [config.PORTAL_DUMP_TSV]
+        earlier = [e for e in earlier if os.path.abspath(e) != os.path.abspath(output_path)
+                   and '.portal_names' not in os.path.basename(e)]
+        partners, src = portal_fields.known_partners(earlier)
+        if verbose:
+            print(f"  Fetching {len(partners)} partners one at a time (partner list from {os.path.basename(src)}), "
+                  f"then any new partners")
+        result = portal_fields.fetch_by_partner(cmd, raw_path, partners, verbose=verbose)
     if result.returncode == 0 and os.path.getsize(raw_path) > 0:
         n_rows = portal_fields.to_old_layout(raw_path, output_path, _PORTAL_FIELDS)
         os.remove(raw_path)
+        import shutil
+        shutil.rmtree(raw_path + '.chunks', ignore_errors=True)
         if verbose:
             print(f"  {n_rows} rows, written with the earlier column names")
     else:
